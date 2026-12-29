@@ -4,9 +4,11 @@ Universal DOS engine for amd64 Debian Trixie: DOS programs run through a
 DOSBox-family engine (DOSBox Staging, DOSBox-X, or original DOSBox),
 never directly on the host.
 
-This round is the safe front half only — inspection, probing, config
-generation, and **dry-run launch plans**. Nothing is executed yet;
-`--execute` is refused.
+Inspection, probing, config generation, **dry-run launch plans**
+(the default; writes and launches nothing), and an explicit
+**execute gate**: `plan --execute --accept-guardian-ask` stages the
+app into its container, writes the config, and spawns the engine.
+Nothing runs without both flags.
 
 ## What it does
 
@@ -48,6 +50,29 @@ generation, and **dry-run launch plans**. Nothing is executed yet;
   so DOS writes land in the sandbox. A non-DOS route produces **no
   plan** (error), and the program file is always inspected — route
   is sniffed, never taken from `--app-dir`/`--exe`/extension.
+- **Executor** (`src/execute.rs`): runs exactly the plan (AI-SPEC
+  §6). Gates, all before any write: no blockers / engine present
+  and a known DOSBox-family binary; argv exactly
+  `[engine, -conf, config_path]`; env allowlist with `HOME` mapped
+  into the container; config mounts exactly the container, once;
+  source and container are separate trees (neither contains the
+  other); program is a regular file whose re-inspected route/format
+  and hash match plan time. Guardian `ask` capabilities (§5:
+  `fs-read-home`, `fs-write-home`, `network`, `clipboard`,
+  `devices`) are never silently approved — `--execute` refuses
+  unless `--accept-guardian-ask` gives the user's allow-once answer
+  for that launch (not remembered; accepting grants no extra mount,
+  network, or env — `display`/`audio` are allowed,
+  `fs-read-system`/`spawn-process` denied, enforcement cooperative
+  until namespace wrapping). Staging copies regular files
+  recursively (caps: 20,000 files / 4 GiB), skips symlinks and
+  special files without following them, and never overwrites: an
+  identical container file is kept, a differing one refuses the
+  launch so DOS saves are not clobbered. The config is written
+  atomically (temp sibling + rename) at `config_path`, the staged
+  program is re-inspected/re-hashed, then the engine is spawned
+  argv-exec (no shell), `env_clear` + plan env, cwd = container,
+  and its exit code is propagated.
 
 Std-only Rust: no dependencies.
 
@@ -94,11 +119,15 @@ engine-dos config --app-dir <dir> --exe <NAME.EXE> [--machine M] [--cycles auto|
 engine-dos plan (--app-dir <dir> --exe <NAME.EXE> | --file <path>)
                 [--container-dir <dir>] [--format mz-dos|com]
                 [--engine <name|path>] [--machine M] [--cycles C] [--memsize MB]
-                [--dry-run]
+                [--dry-run | --execute --accept-guardian-ask]
 ```
 
-`plan` prints the JSON dry-run plan and launches nothing
-(`--dry-run` explicit; `--execute` refused). With `--file`, the
+`plan` prints the JSON dry-run plan, writes nothing, and launches
+nothing (`--dry-run` is the explicit default). `plan --execute
+--accept-guardian-ask` stages, writes the config at the plan's
+`config_path`, spawns the engine, prints a summary, and exits with
+the engine's exit code; `--execute` alone refuses on the unresolved
+guardian asks. With `--file`, the
 source dir / exe name default from its location; a PE/NE stub is
 refused with its spec route, no plan emitted.
 
@@ -113,7 +142,12 @@ relocations, NE/PE/LE/LX stubs incl. PE machine routing, asserted
 .COM, truncated headers/tables, config injection attempts, fake
 engines on a synthetic PATH, §6 plan shape, container naming),
 plus round-4 conformance vectors vs router/guardian verdicts
-(`tests/conformance.rs`).
+(`tests/conformance.rs`), plus executor tests against a fake
+`dosbox-staging` script (`tests/execute.rs`: staging incl. symlink
+escape skipped, atomic config, exact argv/env/cwd, exit-code
+propagation, and refusal gates — unresolved guardian ask, no
+engine, differing container file, hash mismatch, tampered
+argv/env, source/container overlap; CLI dry-run writes nothing).
 No real DOS binaries are needed.
 
 ## Roadblocks
@@ -122,9 +156,12 @@ No real DOS binaries are needed.
   target box yet): probing is graceful, but which DOSBox-family package
   Debian Trixie ships and under what name must be verified on-box
   (`apt-cache search dosbox`) before an install hint can name a package.
-- **Execute step not implemented**: writing the config, spawning the
-  engine, window/fullscreen handling, and exit-code mapping are the
-  next round. Until then `--execute` is refused by design.
+- **Execute step is minimal**: staging + config write + spawn +
+  exit-code propagation are implemented behind the explicit
+  `--execute --accept-guardian-ask` gate; window/fullscreen
+  handling, timeouts/limits enforcement, and namespace/seccomp
+  wrapping (spec §8) are not. Guardian enforcement remains
+  cooperative (mount/env) — DOSBox itself is not a sandbox.
 - **Config dialect differences**: Staging, X, and original DOSBox
   accept the emitted common subset, but per-engine options (e.g.
   Staging's `[cpu] cpu_cycles`, X's extra machine types) are not yet
@@ -136,10 +173,12 @@ No real DOS binaries are needed.
 - **DOS extenders** (DOS/4GW-style LE/LX payloads inside an MZ) are
   `deny`/`unknown-format` for now, though DOSBox can run many of
   them; revisit once real titles are tested.
-- **Per-app state**: the plan's container is the writable sandbox;
-  staging `source_app_dir` into it (copy vs overlay, refresh on
-  hash change, garbage-collecting stale hash containers) is
-  executor work, not designed yet.
+- **Per-app state**: staging is copy-in, never-overwrite-differing
+  (see Executor above); refresh-on-source-change beyond the
+  per-hash container name, and garbage-collecting stale hash
+  containers, are not designed yet. A changed data file with an
+  unchanged exe refuses re-staging into the same container —
+  remove the container to re-stage.
 - **Input/display/audio**: joystick, MIDI, IPX/networking, and
   aspect/scaler choices are untouched; defaults only.
 

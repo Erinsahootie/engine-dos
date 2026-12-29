@@ -1,6 +1,7 @@
-//! Dry-run launch plans: everything needed to launch, nothing launched.
-//! This round never executes an engine; `dry_run` is always true and the
-//! CLI refuses `--execute` until a later round implements it safely.
+//! Dry-run launch plans: everything needed to launch, nothing launched
+//! by planning itself. `dry_run` is always true in the emitted plan;
+//! launching is the executor's job (`crate::execute`), gated on an
+//! explicit `--execute` plus guardian-ask resolution.
 //!
 //! Plan shape is AI-SPEC §6 (route/engine/argv/env/cwd/container_dir/
 //! guardian/limits) plus engine extras. `engine` is the spec/guardian
@@ -9,9 +10,10 @@
 //! plan (§6): `build` errors instead of emitting launchable:false.
 //!
 //! Container: `container_dir` is the per-app+hash DOS sandbox mounted
-//! as C:, not the binary's own directory. The executor (later round)
-//! stages `source_app_dir` into it before running, so DOS writes land
-//! in the sandbox, not the user's original app folder (§5: the
+//! as C:, not the binary's own directory. The executor
+//! (`crate::execute`) stages `source_app_dir` into it before running,
+//! so DOS writes land in the sandbox, not the user's original app
+//! folder (§5: the
 //! container is the foreign binary's whole world).
 
 use crate::config::{generate, validate_app_dir, validate_exe_name, ConfigError, ConfigOptions};
@@ -117,7 +119,7 @@ pub struct LaunchPlan {
     /// DOS program cannot see or modify its own config through C:.
     pub config_path: String,
     pub config_text: String,
-    /// Argv a future execute step would run. Empty when no engine found.
+    /// Argv the executor runs exactly. Empty when no engine found.
     pub argv: Vec<String>,
     pub blockers: Vec<String>,
     pub warnings: Vec<String>,

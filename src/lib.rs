@@ -5,10 +5,12 @@
 //! (PE stubs route to Wine/vm-later, NE/LE/LX deny, .COM only on
 //! explicit assertion), probe PATH for an engine, generate a config
 //! that mounts only the per-app+hash container as C:, and emit a
-//! dry-run AI-SPEC §6 launch plan as JSON. Nothing here executes a
-//! DOS program yet.
+//! dry-run AI-SPEC §6 launch plan as JSON. Execution is explicit
+//! only (`execute` module): staging into the container, atomic
+//! config write, guardian `ask` resolved by the user, argv spawn.
 
 pub mod config;
+pub mod execute;
 pub mod json;
 pub mod mz;
 pub mod plan;

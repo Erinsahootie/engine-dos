@@ -1,7 +1,9 @@
-//! engine-dos CLI. Dry-run by default; `--execute` is refused in this
-//! round (planning only, nothing is launched).
+//! engine-dos CLI. Dry-run by default (writes nothing, launches
+//! nothing); `plan --execute --accept-guardian-ask` stages the app
+//! into its container, writes the config, and spawns the engine.
 
 use engine_dos::config::{generate, ConfigOptions, Cycles};
+use engine_dos::execute::{self, ExecuteOptions};
 use engine_dos::json;
 use engine_dos::mz::{inspect, inspect_as_com, MzInfo};
 use engine_dos::plan;
@@ -10,7 +12,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-engine-dos — Universal DOS engine (DOSBox-family, dry-run plans)
+engine-dos — Universal DOS engine (DOSBox-family)
 
 USAGE:
   engine-dos probe [--json]
@@ -19,12 +21,20 @@ USAGE:
   engine-dos plan (--app-dir <dir> --exe <NAME.EXE> | --file <path>)
                   [--container-dir <dir>] [--format mz-dos|com]
                   [--engine <name|path>] [--machine M] [--cycles C] [--memsize MB]
-                  [--dry-run]
+                  [--dry-run | --execute --accept-guardian-ask]
   engine-dos --help | --version
 
-plan prints a JSON dry-run launch plan and launches nothing.
---execute is not implemented yet and is refused; --dry-run is the
-explicit form of the default. The program file is always inspected
+plan prints a JSON dry-run launch plan, writes nothing, and
+launches nothing (--dry-run is the explicit form of the default).
+plan --execute stages source_app_dir into container_dir (regular
+files only, symlinks skipped, never overwriting differing files),
+writes the config atomically at config_path, and spawns the engine
+with exactly the plan argv/env/cwd. Guardian ask capabilities
+(fs-read-home, fs-write-home, network, clipboard, devices) are
+never silently approved: --execute also requires
+--accept-guardian-ask, the user's allow-once answer for this launch
+(display/audio allowed; fs-read-system/spawn-process denied; only
+the container is mounted). The program file is always inspected
 (route is sniffed, never taken from the extension); a non-DOS route
 produces no plan. .COM has no magic: assert it with --format com.
 Default container (mounted as C:, source staged into it):
@@ -43,7 +53,10 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
     while i < rest.len() {
         let a = &rest[i];
         if let Some(name) = a.strip_prefix("--") {
-            if matches!(name, "json" | "execute" | "dry-run" | "help" | "version") {
+            if matches!(
+                name,
+                "json" | "execute" | "dry-run" | "accept-guardian-ask" | "help" | "version"
+            ) {
                 flags.push((name.to_string(), None));
             } else {
                 let value = rest
@@ -146,22 +159,28 @@ fn inspect_with_format(data: &[u8], format: Option<&str>) -> Result<MzInfo, Stri
     }
 }
 
-fn run() -> Result<String, (u8, String)> {
+fn run() -> Result<(String, u8), (u8, String)> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = argv.first().map(|s| s.as_str()) else {
         return Err((2, USAGE.to_string()));
     };
     match cmd {
-        "--help" | "-h" | "help" => return Ok(USAGE.to_string()),
-        "--version" | "-V" => return Ok(format!("engine-dos {}", env!("CARGO_PKG_VERSION"))),
+        "--help" | "-h" | "help" => return Ok((USAGE.to_string(), 0)),
+        "--version" | "-V" => return Ok((format!("engine-dos {}", env!("CARGO_PKG_VERSION")), 0)),
         _ => {}
     }
     let args = parse_args(&argv[1..]).map_err(|e| (2, e))?;
-    if args.has("execute") {
+    if args.has("execute") && cmd != "plan" {
+        return Err((2, "--execute is only valid with the plan command".into()));
+    }
+    if args.has("accept-guardian-ask") && !args.has("execute") {
         return Err((
             2,
-            "--execute is not implemented yet: this round only produces dry-run plans".into(),
+            "--accept-guardian-ask is only valid with plan --execute".into(),
         ));
+    }
+    if args.has("execute") && args.has("dry-run") {
+        return Err((2, "--execute and --dry-run conflict".into()));
     }
 
     match cmd {
@@ -179,24 +198,33 @@ fn run() -> Result<String, (u8, String)> {
                         )
                     })
                     .collect();
-                Ok(format!(
-                    "{{\n  \"found\": [{}],\n  \"searched\": {},\n  \"preferred\": {}\n}}",
-                    found.join(", "),
-                    json::string_array(&result.searched, "  "),
-                    json::opt_string(&result.preferred().map(|e| e.name.clone())),
+                Ok((
+                    format!(
+                        "{{\n  \"found\": [{}],\n  \"searched\": {},\n  \"preferred\": {}\n}}",
+                        found.join(", "),
+                        json::string_array(&result.searched, "  "),
+                        json::opt_string(&result.preferred().map(|e| e.name.clone())),
+                    ),
+                    0,
                 ))
             } else if result.is_absent() {
-                Ok(format!(
-                    "no DOSBox-family engine on PATH (searched: {})",
-                    result.searched.join(", ")
+                Ok((
+                    format!(
+                        "no DOSBox-family engine on PATH (searched: {})",
+                        result.searched.join(", ")
+                    ),
+                    0,
                 ))
             } else {
-                Ok(result
-                    .found
-                    .iter()
-                    .map(|e| format!("{}: {}", e.name, e.path.display()))
-                    .collect::<Vec<_>>()
-                    .join("\n"))
+                Ok((
+                    result
+                        .found
+                        .iter()
+                        .map(|e| format!("{}: {}", e.name, e.path.display()))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    0,
+                ))
             }
         }
         "inspect" => {
@@ -207,7 +235,7 @@ fn run() -> Result<String, (u8, String)> {
             let data = std::fs::read(path).map_err(|e| (1, format!("cannot read {path}: {e}")))?;
             let info = inspect_with_format(&data, args.flag("format")).map_err(|e| (2, e))?;
             if args.has("json") {
-                Ok(inspect_json(path, &info))
+                Ok((inspect_json(path, &info), 0))
             } else {
                 let mut out = format!(
                     "{path}: {} bytes, format={} arch={} bits={} route={} reason={} detail={}",
@@ -234,7 +262,7 @@ fn run() -> Result<String, (u8, String)> {
                 for w in &info.warnings {
                     out.push_str(&format!("\n  warning: {w}"));
                 }
-                Ok(out)
+                Ok((out, 0))
             }
         }
         "config" => {
@@ -245,7 +273,9 @@ fn run() -> Result<String, (u8, String)> {
                 .flag("exe")
                 .ok_or((2, "config needs --exe <NAME.EXE>".to_string()))?;
             let opts = options_from(&args).map_err(|e| (2, e))?;
-            generate(&PathBuf::from(app_dir), exe, &opts).map_err(|e| (2, e.to_string()))
+            generate(&PathBuf::from(app_dir), exe, &opts)
+                .map(|text| (text, 0))
+                .map_err(|e| (2, e.to_string()))
         }
         "plan" => {
             let opts = options_from(&args).map_err(|e| (2, e))?;
@@ -313,7 +343,38 @@ fn run() -> Result<String, (u8, String)> {
                 std::env::vars(),
             )
             .map_err(|e| (2, e.to_string()))?;
-            Ok(plan.to_json())
+            if !args.has("execute") {
+                // Dry-run (default): print the plan, write nothing.
+                return Ok((plan.to_json(), 0));
+            }
+            let outcome = execute::execute(
+                &plan,
+                &plan::fnv1a64_hex(&data),
+                ExecuteOptions {
+                    accept_guardian_ask: args.has("accept-guardian-ask"),
+                },
+            )
+            .map_err(|e| (1, e.to_string()))?;
+            let code = outcome.exit_code.unwrap_or(1);
+            let summary = format!(
+                "staged {} file(s) into {} ({} identical kept, {} symlink/special skipped)\n\
+                 config written: {}\n\
+                 guardian ask accepted once: {}\n\
+                 executed: {}\n\
+                 engine exit code: {}",
+                outcome.staged_files,
+                plan.container_dir,
+                outcome.kept_identical_files,
+                outcome.skipped_symlinks_or_special,
+                outcome.config_path,
+                outcome.guardian_ask_accepted.join(", "),
+                outcome.argv.join(" "),
+                outcome
+                    .exit_code
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| "signal".into()),
+            );
+            Ok((summary, u8::try_from(code).unwrap_or(1)))
         }
         other => Err((2, format!("unknown command {other:?}\n\n{USAGE}"))),
     }
@@ -321,9 +382,9 @@ fn run() -> Result<String, (u8, String)> {
 
 fn main() -> ExitCode {
     match run() {
-        Ok(out) => {
+        Ok((out, code)) => {
             println!("{out}");
-            ExitCode::SUCCESS
+            ExitCode::from(code)
         }
         Err((code, msg)) => {
             eprintln!("{msg}");
