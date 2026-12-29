@@ -1,0 +1,9 @@
+[package]
+name = "engine-dos"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Universal DOS engine: MZ inspection, DOSBox-family probing, and dry-run launch plans"
+
+# Std-only by design: no dependencies in this round.
+[dependencies]
