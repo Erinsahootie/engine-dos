@@ -40,7 +40,14 @@ Nothing runs without both flags.
 - **Launch plan** (`src/plan.rs`): AI-SPEC §6 JSON, `dry_run: true`
   always: `route`/`engine` `dos` (the DOSBox binary is
   `engine_impl`, never a guardian engine name), descriptor fields,
-  argv, allowlisted env (`HOME` mapped into the container), `cwd`,
+  argv, allowlisted env (`HOME` mapped into the container;
+  display/session vars `DISPLAY WAYLAND_DISPLAY XAUTHORITY
+  XDG_RUNTIME_DIR XDG_SESSION_TYPE` plus `SDL_VIDEODRIVER
+  SDL_AUDIODRIVER PULSE_SERVER` when already set — HOME remapping
+  breaks the default `~/.Xauthority` lookup, so without
+  `XAUTHORITY`/`XDG_RUNTIME_DIR` DOSBox gets "Authorization
+  required", exits 0, and no window appears; Joel's box
+  2026-12-29), `cwd`,
   `container_dir`, spec §5 `guardian` defaults, `limits` 0/0, mount
   plan, proposed config path (a sibling of the container, so the DOS
   program cannot see its own config through C:), blockers, warnings.

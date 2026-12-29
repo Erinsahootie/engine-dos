@@ -37,9 +37,28 @@ pub const GUARDIAN_DEFAULTS: &[(&str, &str)] = &[
     ("spawn-process", "deny"),
 ];
 
-/// Env allowlist (spec §6): PATH, LANG/LC_*, display vars. HOME is
-/// mapped into the container by the plan, never inherited.
-pub const ENV_ALLOWLIST: &[&str] = &["PATH", "TERM", "LANG", "DISPLAY", "WAYLAND_DISPLAY"];
+/// Env allowlist (spec §6): PATH, LANG/LC_*, display/session vars.
+/// HOME is mapped into the container by the plan, never inherited —
+/// which is exactly why `XAUTHORITY` must pass through explicitly:
+/// with HOME remapped, the default `~/.Xauthority` lookup misses the
+/// real cookie and Xwayland answers "Authorization required" (Joel's
+/// box 2026-12-29: DOSBox exit 0, no window). `XDG_RUNTIME_DIR`
+/// carries the Wayland/Pulse/PipeWire sockets; without it SDL cannot
+/// reach the compositor. `SDL_*DRIVER`/`PULSE_SERVER` pass only when
+/// already set in the caller's env. Everything else is dropped.
+pub const ENV_ALLOWLIST: &[&str] = &[
+    "PATH",
+    "TERM",
+    "LANG",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XAUTHORITY",
+    "XDG_RUNTIME_DIR",
+    "XDG_SESSION_TYPE",
+    "SDL_VIDEODRIVER",
+    "SDL_AUDIODRIVER",
+    "PULSE_SERVER",
+];
 
 pub fn env_allowed(name: &str) -> bool {
     ENV_ALLOWLIST.contains(&name) || name.starts_with("LC_")

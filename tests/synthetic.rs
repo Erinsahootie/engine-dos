@@ -335,6 +335,10 @@ fn plan_is_dry_run_json_with_absent_engine_blocker() {
             ("HOME".to_string(), "/home/tester".to_string()),
             ("SECRET_TOKEN".to_string(), "nope".to_string()),
             ("LANG".to_string(), "C.UTF-8".to_string()),
+            ("DISPLAY".to_string(), ":1".to_string()),
+            ("XAUTHORITY".to_string(), "/run/user/1000/xauth".to_string()),
+            ("XDG_RUNTIME_DIR".to_string(), "/run/user/1000".to_string()),
+            ("SDL_VIDEODRIVER".to_string(), "wayland".to_string()),
         ],
     )
     .unwrap();
@@ -370,6 +374,19 @@ fn plan_is_dry_run_json_with_absent_engine_blocker() {
         Some("/home/tester/.universal/containers/dos/doom-0123456789abcdef")
     );
     assert!(!plan.env.iter().any(|(k, _)| k == "SECRET_TOKEN"));
+    // Display/session vars pass (HOME remap breaks ~/.Xauthority).
+    for (k, v) in [
+        ("DISPLAY", ":1"),
+        ("XAUTHORITY", "/run/user/1000/xauth"),
+        ("XDG_RUNTIME_DIR", "/run/user/1000"),
+        ("SDL_VIDEODRIVER", "wayland"),
+    ] {
+        assert_eq!(
+            plan.env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()),
+            Some(v),
+            "{k}"
+        );
+    }
     let json = plan.to_json();
     for needle in [
         "\"route\": \"dos\"",

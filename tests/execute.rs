@@ -79,6 +79,10 @@ fn fixture(tag: &str) -> Fixture {
          echo \"cwd=$(pwd)\"\n\
          echo \"HOME=$HOME\"\n\
          echo \"SECRET_TOKEN=${{SECRET_TOKEN:-unset}}\"\n\
+         echo \"DISPLAY=${{DISPLAY:-unset}}\"\n\
+         echo \"WAYLAND_DISPLAY=${{WAYLAND_DISPLAY:-unset}}\"\n\
+         echo \"XAUTHORITY=${{XAUTHORITY:-unset}}\"\n\
+         echo \"XDG_RUNTIME_DIR=${{XDG_RUNTIME_DIR:-unset}}\"\n\
          echo \"---config---\"\n\
          cat \"$2\"\n\
          echo \"---staged---\"\n\
@@ -115,6 +119,15 @@ fn fixture(tag: &str) -> Fixture {
             ("HOME".to_string(), root.to_string_lossy().into_owned()),
             ("SECRET_TOKEN".to_string(), "nope".to_string()),
             ("LANG".to_string(), "C.UTF-8".to_string()),
+            // Joel's box 2026-12-29: Wayland session, Xwayland DISPLAY.
+            ("DISPLAY".to_string(), ":1".to_string()),
+            ("WAYLAND_DISPLAY".to_string(), "wayland-0".to_string()),
+            (
+                "XAUTHORITY".to_string(),
+                "/run/user/1000/.mutter-Xwaylandauth.abc".to_string(),
+            ),
+            ("XDG_RUNTIME_DIR".to_string(), "/run/user/1000".to_string()),
+            ("XDG_SESSION_TYPE".to_string(), "wayland".to_string()),
         ],
     )
     .unwrap();
@@ -227,6 +240,15 @@ fn execute_stages_writes_config_and_spawns_exact_argv() {
         "{record}"
     );
     assert!(record.contains("SECRET_TOKEN=unset"), "{record}");
+    // Display/session vars reached the engine (2026-12-29 no-window bug).
+    for needle in [
+        "DISPLAY=:1",
+        "WAYLAND_DISPLAY=wayland-0",
+        "XAUTHORITY=/run/user/1000/.mutter-Xwaylandauth.abc",
+        "XDG_RUNTIME_DIR=/run/user/1000",
+    ] {
+        assert!(record.contains(needle), "{needle} missing: {record}");
+    }
     assert!(record.contains("HELLO.EXE"), "{record}");
 
     // Re-run: identical files kept, config rewritten, still spawns.
