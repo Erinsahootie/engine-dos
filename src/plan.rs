@@ -9,6 +9,16 @@
 //! fed to guardian as an engine. A non-DOS route never produces a
 //! plan (§6): `build` errors instead of emitting launchable:false.
 //!
+//! Variant recording: `engine_variants` lists every DOS-engine
+//! variant probing detected (DOSBox family + DOSEMU family, PATH +
+//! known locations) and `engine_selection.would_use` records which
+//! variant this plan would run under the current, unchanged default
+//! preference (`probe::KNOWN_ENGINES`, PATH-only). Detection never
+//! selects: the DOS engine choice is held (Erin), so a detected
+//! `dosemu`/`dosemu2` — or a drivable binary found only off PATH —
+//! is recorded in the plan/blocker/warnings and changes neither
+//! argv nor launchability.
+//!
 //! Container: `container_dir` is the per-app+hash DOS sandbox mounted
 //! as C:, not the binary's own directory. The executor
 //! (`crate::execute`) stages `source_app_dir` into it before running,
@@ -19,7 +29,10 @@
 use crate::config::{generate, validate_app_dir, validate_exe_name, ConfigError, ConfigOptions};
 use crate::json;
 use crate::mz::MzInfo;
-use crate::probe::{Engine, ProbeResult, KNOWN_ENGINES};
+use crate::probe::{
+    variants_json, Engine, EngineVariant, ProbeResult, KNOWN_ENGINES, SELECTION_HELD,
+    VARIANT_ENGINES,
+};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -119,6 +132,14 @@ pub struct LaunchPlan {
     /// DOSBox-family implementation binary, if found.
     pub engine_name: Option<String>,
     pub engine_path: Option<String>,
+    /// Variant this plan would run under the current default
+    /// preference — always exactly `engine_name` (selection is
+    /// unchanged by variant detection), `None` when no drivable
+    /// engine was found on PATH even if variants were detected.
+    pub would_use_variant: Option<String>,
+    /// Every variant probing detected (recording only; see module
+    /// docs). Empty for a hand-assembled probe that detected none.
+    pub engine_variants: Vec<EngineVariant>,
     /// Directory the program/data came from (staged into container).
     pub source_app_dir: String,
     pub exe_name: String,
@@ -195,11 +216,44 @@ pub fn build(
     let engine = engine_override.or_else(|| probe.preferred());
     let mut blockers = Vec::new();
     let mut warnings: Vec<String> = info.warnings.clone();
+    // Record detected-but-not-selected variants without selecting
+    // them: in the blocker when nothing is launchable (so "install
+    // one" is not the whole story when DOSEMU or an off-PATH DOSBox
+    // is present), as warnings when a drivable engine was selected.
+    let not_selected: Vec<String> = probe
+        .detected_not_selected(engine)
+        .iter()
+        .map(|v| {
+            if v.drivable {
+                format!(
+                    "detected {} at {} (known location, off PATH) but selection \
+                     is PATH-only, so it was not selected",
+                    v.name,
+                    v.path.display()
+                )
+            } else {
+                format!(
+                    "detected {} at {} ({}) but it is not drivable here: DOS \
+                     engine choice held (Erin), so it was not selected",
+                    v.name,
+                    v.path.display(),
+                    v.source
+                )
+            }
+        })
+        .collect();
     if engine.is_none() {
-        blockers.push(format!(
+        let mut blocker = format!(
             "no DOSBox-family engine on PATH (searched: {}); install one of them",
             probe.searched.join(", ")
-        ));
+        );
+        if !not_selected.is_empty() {
+            blocker.push_str("; ");
+            blocker.push_str(&not_selected.join("; "));
+        }
+        blockers.push(blocker);
+    } else {
+        warnings.extend(not_selected);
     }
     if source_app_dir != container_dir {
         warnings.push(
@@ -246,6 +300,8 @@ pub fn build(
         guardian_arch: info.guardian_arch(),
         engine_name: engine.map(|e| e.name.clone()),
         engine_path: engine.map(|e| e.path.to_string_lossy().into_owned()),
+        would_use_variant: engine.map(|e| e.name.clone()),
+        engine_variants: probe.variants.clone(),
         source_app_dir: source_app_dir.to_string_lossy().into_owned(),
         exe_name,
         container_dir: container_dir.to_string_lossy().into_owned(),
@@ -289,8 +345,14 @@ impl LaunchPlan {
             .iter()
             .map(|(k, v)| format!("{}: {}", json::quote(k), json::quote(v)))
             .collect();
+        let preference: Vec<String> = KNOWN_ENGINES.iter().map(|n| json::quote(n)).collect();
+        let detected_only: Vec<String> = VARIANT_ENGINES
+            .iter()
+            .filter(|n| !KNOWN_ENGINES.contains(n))
+            .map(|n| json::quote(n))
+            .collect();
         format!(
-            "{{\n  \"route\": \"dos\",\n  \"engine\": \"dos\",\n  \"format\": {format},\n  \"guardian_format\": {gformat},\n  \"arch\": {arch},\n  \"guardian_arch\": {garch},\n  \"bits\": {bits},\n  \"reason\": {reason},\n  \"detail\": {detail},\n  \"argv\": {argv},\n  \"env\": {{{env}}},\n  \"cwd\": {cwd},\n  \"container_dir\": {container},\n  \"guardian\": {{{guardian}}},\n  \"limits\": {{\"timeout_secs\": {timeout}, \"memory_mb\": {memory}}},\n  \"dry_run\": {dry_run},\n  \"launchable\": {launchable},\n  \"engine_impl\": {{\"name\": {engine_name}, \"path\": {engine_path}}},\n  \"source_app_dir\": {source},\n  \"exe\": {exe},\n  \"mount\": {{\"c\": {mount_c}}},\n  \"memsize_mb\": {memsize},\n  \"config_path\": {config_path},\n  \"config\": {config},\n  \"blockers\": {blockers},\n  \"warnings\": {warnings}\n}}",
+            "{{\n  \"route\": \"dos\",\n  \"engine\": \"dos\",\n  \"format\": {format},\n  \"guardian_format\": {gformat},\n  \"arch\": {arch},\n  \"guardian_arch\": {garch},\n  \"bits\": {bits},\n  \"reason\": {reason},\n  \"detail\": {detail},\n  \"argv\": {argv},\n  \"env\": {{{env}}},\n  \"cwd\": {cwd},\n  \"container_dir\": {container},\n  \"guardian\": {{{guardian}}},\n  \"limits\": {{\"timeout_secs\": {timeout}, \"memory_mb\": {memory}}},\n  \"dry_run\": {dry_run},\n  \"launchable\": {launchable},\n  \"engine_impl\": {{\"name\": {engine_name}, \"path\": {engine_path}}},\n  \"engine_variants\": {engine_variants},\n  \"engine_selection\": {{\"would_use\": {would_use}, \"preference_order\": [{preference}], \"selection_held\": {selection_held}, \"detected_only\": [{detected_only}]}},\n  \"source_app_dir\": {source},\n  \"exe\": {exe},\n  \"mount\": {{\"c\": {mount_c}}},\n  \"memsize_mb\": {memsize},\n  \"config_path\": {config_path},\n  \"config\": {config},\n  \"blockers\": {blockers},\n  \"warnings\": {warnings}\n}}",
             format = json::quote(self.format),
             gformat = json::quote(self.guardian_format),
             arch = json::quote(self.arch),
@@ -309,6 +371,11 @@ impl LaunchPlan {
             launchable = self.launchable,
             engine_name = json::opt_string(&self.engine_name),
             engine_path = json::opt_string(&self.engine_path),
+            engine_variants = variants_json(&self.engine_variants),
+            would_use = json::opt_string(&self.would_use_variant),
+            preference = preference.join(", "),
+            selection_held = SELECTION_HELD,
+            detected_only = detected_only.join(", "),
             source = json::quote(&self.source_app_dir),
             exe = json::quote(&self.exe_name),
             mount_c = json::quote(&self.mount_c),

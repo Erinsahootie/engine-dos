@@ -105,6 +105,8 @@ fn fixture(tag: &str) -> Fixture {
             path: engine_path,
         }],
         searched: vec!["dosbox-staging".into()],
+        variants: vec![],
+        searched_variants: vec![],
     };
     let info = inspect(&exe_bytes).unwrap();
     let plan = plan::build(
@@ -325,6 +327,8 @@ fn execute_refuses_source_container_overlap() {
                 path: PathBuf::from(fx.plan.engine_path.clone().unwrap()),
             }],
             searched: vec!["dosbox-staging".into()],
+            variants: vec![],
+            searched_variants: vec![],
         };
         let info = inspect(&fx.exe_bytes).unwrap();
         // root/apps as container contains the source; build may still

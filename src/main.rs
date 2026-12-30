@@ -24,6 +24,13 @@ USAGE:
                   [--dry-run | --execute --accept-guardian-ask]
   engine-dos --help | --version
 
+probe reports drivable DOSBox-family engines on PATH plus every
+detected DOS-engine variant (dosbox-staging/dosbox-x/dosbox and
+dosemu2/dosemu, PATH + known locations; presence only, never
+executed, version null). Detection is recording only: the DOS
+engine choice is held, so DOSEMU variants and off-PATH binaries
+are never selected. plan records detected variants and
+engine_selection.would_use under the unchanged default preference.
 plan prints a JSON dry-run launch plan, writes nothing, and
 launches nothing (--dry-run is the explicit form of the default).
 plan --execute stages source_app_dir into container_dir (regular
@@ -200,31 +207,52 @@ fn run() -> Result<(String, u8), (u8, String)> {
                     .collect();
                 Ok((
                     format!(
-                        "{{\n  \"found\": [{}],\n  \"searched\": {},\n  \"preferred\": {}\n}}",
+                        "{{\n  \"found\": [{}],\n  \"searched\": {},\n  \"preferred\": {},\n  \"variants\": {},\n  \"searched_variants\": {},\n  \"would_use\": {},\n  \"selection_held\": {}\n}}",
                         found.join(", "),
                         json::string_array(&result.searched, "  "),
                         json::opt_string(&result.preferred().map(|e| e.name.clone())),
-                    ),
-                    0,
-                ))
-            } else if result.is_absent() {
-                Ok((
-                    format!(
-                        "no DOSBox-family engine on PATH (searched: {})",
-                        result.searched.join(", ")
+                        probe::variants_json(&result.variants),
+                        json::string_array(&result.searched_variants, "  "),
+                        json::opt_string(&result.preferred().map(|e| e.name.clone())),
+                        probe::SELECTION_HELD,
                     ),
                     0,
                 ))
             } else {
-                Ok((
-                    result
-                        .found
-                        .iter()
-                        .map(|e| format!("{}: {}", e.name, e.path.display()))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    0,
-                ))
+                // Drivable PATH engines first (the selectable set),
+                // then detected-but-not-selected variants, labelled
+                // so detection is never mistaken for selection.
+                let mut lines: Vec<String> = Vec::new();
+                if result.is_absent() {
+                    lines.push(format!(
+                        "no DOSBox-family engine on PATH (searched: {})",
+                        result.searched.join(", ")
+                    ));
+                } else {
+                    lines.extend(
+                        result
+                            .found
+                            .iter()
+                            .map(|e| format!("{}: {}", e.name, e.path.display())),
+                    );
+                }
+                for v in result.detected_not_selected(result.preferred()) {
+                    if v.drivable {
+                        lines.push(format!(
+                            "{}: {} (variant, known location off PATH — recorded, not selected)",
+                            v.name,
+                            v.path.display()
+                        ));
+                    } else {
+                        lines.push(format!(
+                            "{}: {} (variant, {} — detected only, engine choice held, not drivable)",
+                            v.name,
+                            v.path.display(),
+                            v.source
+                        ));
+                    }
+                }
+                Ok((lines.join("\n"), 0))
             }
         }
         "inspect" => {

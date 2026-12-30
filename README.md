@@ -26,9 +26,26 @@ Nothing runs without both flags.
   Non-MZ input is `unknown` -> `deny`, never guessed as .COM:
   a headerless .COM routes to DOS only when asserted with
   `--format com` (empty/oversized/MZ-signed input is denied).
-- **Engine probing** (`src/probe.rs`): searches `PATH` for
-  `dosbox-staging`, then `dosbox-x`, then `dosbox` (preference order).
+- **Engine probing** (`src/probe.rs`): searches `PATH` for the
+  drivable DOSBox-family engines `dosbox-staging`, then `dosbox-x`,
+  then `dosbox` (preference order — the current default, unchanged).
   Absence is a normal result reported as a plan blocker, not an error.
+  Variant probing additionally *detects* `dosbox-staging`/`dosbox-x`/
+  `dosbox`/`dosemu2`/`dosemu` on `PATH` plus known locations
+  (`/usr/local/bin`, `/usr/bin`, `/bin`, `/usr/games`), recording
+  name/family/path/source/`drivable`/`held`/`version` per variant
+  (`probe --json`, and `engine_variants` + `engine_selection`
+  (`would_use`, `preference_order`, `selection_held`,
+  `detected_only`) in every plan). Detection is recording only: the
+  DOS engine choice (DOSBox-X vs DOSEMU2 vs write-own) is Erin's
+  held decision, so DOSEMU variants are never selected, never an
+  `--engine` override, and never make a plan launchable; a drivable
+  binary found only off `PATH` is likewise recorded, not selected
+  (selection stays PATH-only, argv/launchability unchanged).
+  Probing is presence-only and never executes a candidate — no safe
+  `--version` exists across these families (SDL window/hang risk,
+  differing flag semantics, no timeout machinery) — so `version`
+  is always `null` until a variant is chosen.
 - **Config generation** (`src/config.rs`): emits a DOSBox-family config
   (common subset: `machine`, `memsize`, `core`, `cycles`, `[autoexec]`)
   that mounts **only the container directory as C:**, runs the program,
@@ -149,7 +166,12 @@ relocations, NE/PE/LE/LX stubs incl. PE machine routing, asserted
 .COM, truncated headers/tables, config injection attempts, fake
 engines on a synthetic PATH, §6 plan shape, container naming),
 plus round-4 conformance vectors vs router/guardian verdicts
-(`tests/conformance.rs`), plus executor tests against a fake
+(`tests/conformance.rs`), plus variant-probing tests (`tests/variants.rs`: all five variants
+detected with family/drivable/held classification, DOSEMU-only and
+known-location-only detection never selected or launchable, PATH
+hit wins over known location, `dosbox`+`dosemu2` would-use stays
+`dosbox`, candidates never executed, CLI probe JSON), plus executor
+tests against a fake
 `dosbox-staging` script (`tests/execute.rs`: staging incl. symlink
 escape skipped, atomic config, exact argv/env/cwd, exit-code
 propagation, and refusal gates — unresolved guardian ask, no
@@ -159,6 +181,11 @@ No real DOS binaries are needed.
 
 ## Roadblocks
 
+- **DOS engine choice held (Erin)**: DOSBox-X vs DOSEMU2 vs
+  write-own is undecided. Variant probing records what is installed
+  (`selection_held: true`) but selection remains the existing
+  DOSBox-family PATH preference; driving DOSEMU would need its own
+  CLI/config/argv shape and executor gates, not just a probe entry.
 - **No engine installed in the build sandbox** (and possibly not on the
   target box yet): probing is graceful, but which DOSBox-family package
   Debian Trixie ships and under what name must be verified on-box

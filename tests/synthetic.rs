@@ -382,7 +382,10 @@ fn plan_is_dry_run_json_with_absent_engine_blocker() {
         ("SDL_VIDEODRIVER", "wayland"),
     ] {
         assert_eq!(
-            plan.env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()),
+            plan.env
+                .iter()
+                .find(|(n, _)| n == k)
+                .map(|(_, v)| v.as_str()),
             Some(v),
             "{k}"
         );
@@ -421,6 +424,8 @@ fn plan_for_pe_stub_is_refused_no_plan() {
     let probe_result = probe::ProbeResult {
         found: vec![engine],
         searched: vec!["dosbox-staging".into()],
+        variants: vec![],
+        searched_variants: vec![],
     };
     let mut buf = synthetic_stub(b"PE\0\0");
     buf.resize(0x88, 0);
