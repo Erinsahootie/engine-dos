@@ -10,6 +10,8 @@
 //! dry-run AI-SPEC §6 launch plan as JSON. Execution is explicit
 //! only (`execute` module): staging into the container, atomic
 //! config write, guardian `ask` resolved by the user, argv spawn.
+//! Headless engine: probe/plan JSON is surfaced by the launcher
+//! and GUI; this crate draws no UI.
 
 pub mod config;
 pub mod execute;

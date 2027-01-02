@@ -121,7 +121,7 @@ fn fixture(tag: &str) -> Fixture {
             ("HOME".to_string(), root.to_string_lossy().into_owned()),
             ("SECRET_TOKEN".to_string(), "nope".to_string()),
             ("LANG".to_string(), "C.UTF-8".to_string()),
-            // Joel's box 2026-12-29: Wayland session, Xwayland DISPLAY.
+            // the reference system 2026-12-29: Wayland session, Xwayland DISPLAY.
             ("DISPLAY".to_string(), ":1".to_string()),
             ("WAYLAND_DISPLAY".to_string(), "wayland-0".to_string()),
             (

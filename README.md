@@ -37,7 +37,7 @@ Nothing runs without both flags.
   (`probe --json`, and `engine_variants` + `engine_selection`
   (`would_use`, `preference_order`, `selection_held`,
   `detected_only`) in every plan). Detection is recording only: the
-  DOS engine choice (DOSBox-X vs DOSEMU2 vs write-own) is Erin's
+  DOS engine choice (DOSBox-X vs DOSEMU2 vs write-own) is the maintainers'
   held decision, so DOSEMU variants are never selected, never an
   `--engine` override, and never make a plan launchable; a drivable
   binary found only off `PATH` is likewise recorded, not selected
@@ -63,7 +63,7 @@ Nothing runs without both flags.
   SDL_AUDIODRIVER PULSE_SERVER` when already set — HOME remapping
   breaks the default `~/.Xauthority` lookup, so without
   `XAUTHORITY`/`XDG_RUNTIME_DIR` DOSBox gets "Authorization
-  required", exits 0, and no window appears; Joel's box
+  required", exits 0, and no window appears; the reference system
   2026-12-29), `cwd`,
   `container_dir`, spec §5 `guardian` defaults, `limits` 0/0, mount
   plan, proposed config path (a sibling of the container, so the DOS
@@ -121,7 +121,7 @@ Proposed only, per round-4 instruction — **not implemented**.
 Today a headerless `.COM` routes to DOS only on explicit
 `--format com` assertion; the `.COM` extension alone changes
 nothing (pinned by the `com-unasserted-extension-only`
-conformance vector). If Erin/Joel approve extension routing
+conformance vector). If the maintainers approve extension routing
 later, it needs, in order: (1) a spec change — §4 currently says
 the router never consults extension and sniffing is magic/header
 only, so this is a deliberate, narrow exception to write down;
@@ -181,7 +181,7 @@ No real DOS binaries are needed.
 
 ## Roadblocks
 
-- **DOS engine choice held (Erin)**: DOSBox-X vs DOSEMU2 vs
+- **DOS engine choice held (maintainers)**: DOSBox-X vs DOSEMU2 vs
   write-own is undecided. Variant probing records what is installed
   (`selection_held: true`) but selection remains the existing
   DOSBox-family PATH preference; driving DOSEMU would need its own
@@ -216,6 +216,10 @@ No real DOS binaries are needed.
 - **Input/display/audio**: joystick, MIDI, IPX/networking, and
   aspect/scaler choices are untouched; defaults only.
 
-## License
+## Licence
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+## Documentation
+
+- [Style guide](docs/STYLE.md) — design, documentation, and code style for this project family.

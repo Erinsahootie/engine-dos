@@ -1,6 +1,8 @@
 //! engine-dos CLI. Dry-run by default (writes nothing, launches
 //! nothing); `plan --execute --accept-guardian-ask` stages the app
 //! into its container, writes the config, and spawns the engine.
+//! Headless engine: probe/plan JSON is surfaced by the launcher
+//! and GUI; this crate draws no UI.
 
 use engine_dos::config::{generate, ConfigOptions, Cycles};
 use engine_dos::execute::{self, ExecuteOptions};
@@ -53,6 +55,7 @@ struct Args {
     flags: Vec<(String, Option<String>)>,
 }
 
+/// Parse CLI arguments into structured options.
 fn parse_args(rest: &[String]) -> Result<Args, String> {
     let mut positional = Vec::new();
     let mut flags = Vec::new();
@@ -81,17 +84,20 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
 }
 
 impl Args {
+    /// Value of a `--flag value` pair, when present.
     fn flag(&self, name: &str) -> Option<&str> {
         self.flags
             .iter()
             .find(|(n, _)| n == name)
             .and_then(|(_, v)| v.as_deref())
     }
+    /// Whether a boolean flag is present.
     fn has(&self, name: &str) -> bool {
         self.flags.iter().any(|(n, _)| n == name)
     }
 }
 
+/// Build engine config options from parsed arguments.
 fn options_from(args: &Args) -> Result<ConfigOptions, String> {
     let mut opts = ConfigOptions::default();
     if let Some(m) = args.flag("machine") {
@@ -106,6 +112,7 @@ fn options_from(args: &Args) -> Result<ConfigOptions, String> {
     Ok(opts)
 }
 
+/// Render the inspection result as JSON for the launcher/GUI.
 fn inspect_json(path: &str, info: &MzInfo) -> String {
     let header = match &info.header {
         Some(h) => format!(
@@ -166,6 +173,7 @@ fn inspect_with_format(data: &[u8], format: Option<&str>) -> Result<MzInfo, Stri
     }
 }
 
+/// Dispatch the CLI subcommand and return its exit code.
 fn run() -> Result<(String, u8), (u8, String)> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = argv.first().map(|s| s.as_str()) else {
@@ -408,6 +416,7 @@ fn run() -> Result<(String, u8), (u8, String)> {
     }
 }
 
+/// CLI entry point: parse arguments, dispatch, set the exit code. Headless; output is consumed by the launcher and GUI.
 fn main() -> ExitCode {
     match run() {
         Ok((out, code)) => {

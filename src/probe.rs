@@ -12,7 +12,7 @@
 //!   variant we can recognise — the drivable DOSBox family plus
 //!   `dosemu2`/`dosemu` — searched on PATH *and* in
 //!   [`KNOWN_LOCATIONS`], recorded for reporting only. The DOS engine
-//!   choice (DOSBox-X vs DOSEMU2 vs write-own) is Erin's held
+//!   choice (DOSBox-X vs DOSEMU2 vs write-own) is the held
 //!   decision, so a detected DOSEMU variant is never selected, never
 //!   an override, and never makes a plan launchable; likewise a
 //!   drivable binary found only in a known location (off PATH) is
@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 
 /// Engines we know how to drive, in preference order: the maintained
 /// Staging fork first, then DOSBox-X (widest compatibility), then the
-/// original DOSBox (0.74-3, proven on Joel's box). Selection is
+/// original DOSBox (0.74-3, proven on the reference system). Selection is
 /// PATH-only and this order is the current default — variant probing
 /// below does not reorder or extend it.
 pub const KNOWN_ENGINES: [&str; 3] = ["dosbox-staging", "dosbox-x", "dosbox"];
@@ -52,7 +52,7 @@ pub const VARIANT_ENGINES: [&str; 5] =
 /// selection stays PATH-only so recording changes no behaviour.
 pub const KNOWN_LOCATIONS: [&str; 4] = ["/usr/local/bin", "/usr/bin", "/bin", "/usr/games"];
 
-/// The engine choice is held (Erin's decision: DOSBox-X vs DOSEMU2
+/// The engine choice is held (the maintainers' decision: DOSBox-X vs DOSEMU2
 /// vs write-own). Recorded in probe/plan JSON so a reader never
 /// mistakes detection for selection.
 pub const SELECTION_HELD: bool = true;

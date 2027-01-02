@@ -14,7 +14,7 @@
 //! known locations) and `engine_selection.would_use` records which
 //! variant this plan would run under the current, unchanged default
 //! preference (`probe::KNOWN_ENGINES`, PATH-only). Detection never
-//! selects: the DOS engine choice is held (Erin), so a detected
+//! selects: the DOS engine choice is held (maintainers), so a detected
 //! `dosemu`/`dosemu2` — or a drivable binary found only off PATH —
 //! is recorded in the plan/blocker/warnings and changes neither
 //! argv nor launchability.
@@ -54,8 +54,8 @@ pub const GUARDIAN_DEFAULTS: &[(&str, &str)] = &[
 /// HOME is mapped into the container by the plan, never inherited —
 /// which is exactly why `XAUTHORITY` must pass through explicitly:
 /// with HOME remapped, the default `~/.Xauthority` lookup misses the
-/// real cookie and Xwayland answers "Authorization required" (Joel's
-/// box 2026-12-29: DOSBox exit 0, no window). `XDG_RUNTIME_DIR`
+/// real cookie and Xwayland answers "Authorization required" (reference system
+/// 2026-12-29: DOSBox exit 0, no window). `XDG_RUNTIME_DIR`
 /// carries the Wayland/Pulse/PipeWire sockets; without it SDL cannot
 /// reach the compositor. `SDL_*DRIVER`/`PULSE_SERVER` pass only when
 /// already set in the caller's env. Everything else is dropped.
@@ -234,7 +234,7 @@ pub fn build(
             } else {
                 format!(
                     "detected {} at {} ({}) but it is not drivable here: DOS \
-                     engine choice held (Erin), so it was not selected",
+                     engine choice held (maintainers), so it was not selected",
                     v.name,
                     v.path.display(),
                     v.source
